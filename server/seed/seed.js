@@ -16,15 +16,19 @@ const alerts = [
 
 async function seed() {
   await mongoose.connect(process.env.MONGODB_URI);
-  await Promise.all([User.deleteMany({}), Alert.deleteMany({}), Review.deleteMany({}), AuditLog.deleteMany({})]);
   const passwordHash = await bcrypt.hash('ForestWatch!2026', 12);
-  const reviewer = await User.create({ name:'Demo Reviewer', email:'reviewer@forestwatch.demo', passwordHash, role:'reviewer' });
-  await Alert.insertMany(alerts);
-  const a03 = alerts.find(a => a.alertId === 'A03');
-  await Review.create({ alertId:'A03', reviewerId:reviewer._id, decision:'Dismissed', reason:'Cloud or shadow interference', observations:'The apparent change aligns with a cloud-shadow boundary and no persistent ground change is visible.' });
-  await AuditLog.create({ alertId:'A03', reviewerId:reviewer._id, action:'Dismissed false-positive candidate', previousStatus:'Pending', newStatus:'Dismissed', reason:'Cloud or shadow interference', reviewerNotes:'The apparent change aligns with a cloud-shadow boundary and no persistent ground change is visible.' });
-  await Review.create({ alertId:'A01', reviewerId:reviewer._id, decision:'Escalated', reason:'Large repeated change requiring field review', observations:'Synthetic evidence indicates a significant and persistent change.' });
-  await AuditLog.create({ alertId:'A01', reviewerId:reviewer._id, action:'Escalated for further investigation', previousStatus:'Pending', newStatus:'Escalated', reason:'Large repeated change requiring field review', reviewerNotes:'Synthetic evidence indicates a significant and persistent change.' });
+  const reviewer = await User.findOneAndUpdate(
+    { email:'reviewer@forestwatch.demo' },
+    { $setOnInsert:{ name:'Demo Reviewer', email:'reviewer@forestwatch.demo', passwordHash, role:'reviewer' } },
+    { upsert:true, returnDocument:'after' }
+  );
+  await Alert.bulkWrite(alerts.map(alert => ({
+    updateOne:{ filter:{ alertId:alert.alertId }, update:{ $setOnInsert:alert }, upsert:true }
+  })));
+  await Review.updateOne({ alertId:'A03', decision:'Dismissed' }, { $setOnInsert:{ alertId:'A03', reviewerId:reviewer._id, decision:'Dismissed', reason:'Cloud or shadow interference', observations:'The apparent change aligns with a cloud-shadow boundary and no persistent ground change is visible.' } }, { upsert:true });
+  await AuditLog.updateOne({ alertId:'A03', action:'Dismissed false-positive candidate' }, { $setOnInsert:{ alertId:'A03', reviewerId:reviewer._id, action:'Dismissed false-positive candidate', previousStatus:'Pending', newStatus:'Dismissed', reason:'Cloud or shadow interference', reviewerNotes:'The apparent change aligns with a cloud-shadow boundary and no persistent ground change is visible.' } }, { upsert:true });
+  await Review.updateOne({ alertId:'A01', decision:'Escalated' }, { $setOnInsert:{ alertId:'A01', reviewerId:reviewer._id, decision:'Escalated', reason:'Large repeated change requiring field review', observations:'Synthetic evidence indicates a significant and persistent change.' } }, { upsert:true });
+  await AuditLog.updateOne({ alertId:'A01', action:'Escalated for further investigation' }, { $setOnInsert:{ alertId:'A01', reviewerId:reviewer._id, action:'Escalated for further investigation', previousStatus:'Pending', newStatus:'Escalated', reason:'Large repeated change requiring field review', reviewerNotes:'Synthetic evidence indicates a significant and persistent change.' } }, { upsert:true });
   console.log('Seeded demo reviewer: reviewer@forestwatch.demo / ForestWatch!2026');
   await mongoose.disconnect();
 }
